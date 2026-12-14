@@ -83,7 +83,23 @@ function mhApiListMirrors(PDO $pdo,array $q,bool $providers=false):array {
     }
     $hs=mhApiText($q['http_status']??'',16);if($hs!==''){if(!in_array($hs,['up','slow','down','unknown'],true))throw new InvalidArgumentException('Invalid http_status.');$where[]="COALESCE((SELECT msx.status FROM mirror_status msx WHERE msx.mirror_id=m.id),'unknown')=?";$params[]=$hs;}
     $health=mhApiText($q['repository_health']??'',24);if($health!==''){if(!in_array($health,['healthy','stale','invalid','error','unknown','not_configured'],true))throw new InvalidArgumentException('Invalid repository_health.');$where[]="COALESCE((SELECT rhx.status FROM mirror_repository_health rhx WHERE rhx.mirror_id=m.id),'not_configured')=?";$params[]=$health;}
-    if($providers)$where[]="EXISTS(SELECT 1 FROM mirror_categories pmc JOIN categories pc ON pc.id=pmc.category_id WHERE pmc.mirror_id=m.id AND pc.type='provider')";
+    $providerInput = $q['provider_id'] ?? '';
+    if ($providerInput !== '' && $providerInput !== null) {
+        $providerId = filter_var($providerInput, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($providerId === false) throw new InvalidArgumentException('Invalid provider_id.');
+        $providerQuery = $pdo->prepare("SELECT base_url FROM categories WHERE id = ? AND type = 'provider' LIMIT 1");
+        $providerQuery->execute([(int)$providerId]);
+        $providerBaseUrl = $providerQuery->fetchColumn();
+        if (!is_string($providerBaseUrl) || trim($providerBaseUrl) === '' || !categoryBaseUrlIsValid($providerBaseUrl)) {
+            throw new InvalidArgumentException('Provider must have a valid HTTP(S) Base URL.');
+        }
+        // A Base URL belongs to the provider. Mirror membership comes only
+        // from the explicit category relation, never from each mirror URL.
+        $where[] = "EXISTS(SELECT 1 FROM mirror_categories pmc WHERE pmc.mirror_id=m.id AND pmc.category_id=?)";
+        $params[] = (int)$providerId;
+    } elseif ($providers) {
+        $where[] = "EXISTS(SELECT 1 FROM mirror_categories pmc JOIN categories pc ON pc.id=pmc.category_id WHERE pmc.mirror_id=m.id AND pc.type='provider')";
+    }
     $w=implode(' AND ',$where);$s=$pdo->prepare("SELECT COUNT(*) FROM mirrors m WHERE ".$w);$s->execute($params);$total=(int)$s->fetchColumn();$limit=$pg['per_page'];$offset=($pg['page']-1)*$limit;
     $sql="SELECT m.id,m.name_fa,m.name_en,m.slug,m.url,m.protocol,m.description,COALESCE(ms.status,'unknown') http_status,ms.last_checked_at last_http_checked_at,ms.last_response_ms,ms.last_http_code,ms.uptime_percent,COALESCE(rh.profile,'http_only') repository_health_profile,COALESCE(rh.status,'not_configured') repository_health_status,rh.last_checked_at repository_health_checked_at,rh.metadata_date repository_metadata_date,rh.age_seconds repository_age_seconds,rh.message repository_health_message FROM mirrors m LEFT JOIN mirror_status ms ON ms.mirror_id=m.id LEFT JOIN mirror_repository_health rh ON rh.mirror_id=m.id WHERE ".$w." ORDER BY m.name_fa,m.id LIMIT ".(int)$limit." OFFSET ".(int)$offset;
     $s=$pdo->prepare($sql);$s->execute($params);$rows=$s->fetchAll();$ids=array_map(static fn($r)=>(int)$r['id'],$rows);$cm=getMirrorCategoryTagsMap($pdo,$ids);$pm=getMirrorProtocolsMap($pdo,$ids);
@@ -94,8 +110,8 @@ function mhApiCategories(PDO $pdo,array $q):array {
     if($type!==''){if(!in_array($type,['software','provider'],true))throw new InvalidArgumentException('Invalid type.');$where[]='c.type=?';$params[]=$type;}
     if(isset($q['parent_id'])&&$q['parent_id']!==''){$n=filter_var($q['parent_id'],FILTER_VALIDATE_INT,['options'=>['min_range'=>0]]);if($n===false)throw new InvalidArgumentException('Invalid parent_id.');if((int)$n===0)$where[]='c.parent_id IS NULL';else{$where[]='c.parent_id=?';$params[]=(int)$n;}}
     $w=$where?' WHERE '.implode(' AND ',$where):'';$s=$pdo->prepare("SELECT COUNT(*) FROM categories c".$w);$s->execute($params);$total=(int)$s->fetchColumn();$limit=$pg['per_page'];$offset=($pg['page']-1)*$limit;
-    $s=$pdo->prepare("SELECT c.id,c.name,c.slug,c.description,c.type,c.parent_id,p.name parent_name,p.slug parent_slug,(SELECT COUNT(DISTINCT mc.mirror_id) FROM mirror_categories mc JOIN mirrors m ON m.id=mc.mirror_id WHERE mc.category_id=c.id AND m.status='active') active_mirrors FROM categories c LEFT JOIN categories p ON p.id=c.parent_id".$w." ORDER BY CASE WHEN c.parent_id IS NULL THEN 0 ELSE 1 END,c.sort_order,c.name LIMIT ".(int)$limit." OFFSET ".(int)$offset);$s->execute($params);
-    $items=array_map(static fn($r)=>['id'=>(int)$r['id'],'name'=>$r['name'],'slug'=>$r['slug'],'description'=>$r['description']??'','type'=>$r['type'],'parent_id'=>$r['parent_id']!==null?(int)$r['parent_id']:null,'parent_name'=>$r['parent_name']??null,'parent_slug'=>$r['parent_slug']??null,'active_mirrors'=>(int)$r['active_mirrors']],$s->fetchAll());
+    $s=$pdo->prepare("SELECT c.id,c.name,c.slug,c.description,c.type,c.base_url,c.parent_id,p.name parent_name,p.slug parent_slug,(SELECT COUNT(DISTINCT mc.mirror_id) FROM mirror_categories mc JOIN mirrors m ON m.id=mc.mirror_id WHERE mc.category_id=c.id AND m.status='active') active_mirrors FROM categories c LEFT JOIN categories p ON p.id=c.parent_id".$w." ORDER BY CASE WHEN c.parent_id IS NULL THEN 0 ELSE 1 END,c.sort_order,c.name LIMIT ".(int)$limit." OFFSET ".(int)$offset);$s->execute($params);
+    $items=array_map(static fn($r)=>['id'=>(int)$r['id'],'name'=>$r['name'],'slug'=>$r['slug'],'description'=>$r['description']??'','type'=>$r['type'],'base_url'=>($r['type']??'')==='provider'?($r['base_url']??null):null,'parent_id'=>$r['parent_id']!==null?(int)$r['parent_id']:null,'parent_name'=>$r['parent_name']??null,'parent_slug'=>$r['parent_slug']??null,'active_mirrors'=>(int)$r['active_mirrors']],$s->fetchAll());
     return ['items'=>$items,'meta'=>['page'=>$pg['page'],'per_page'=>$limit,'total'=>$total,'pages'=>$total?(int)ceil($total/$limit):0]];
 }
 function mhApiContribution(PDO $pdo):void {
@@ -129,13 +145,42 @@ function mirrorhubApiV1(PDO $pdo):void {
         $s=$pdo->prepare("SELECT m.id,m.name_fa,m.name_en,m.slug,m.url,m.protocol,m.description,COALESCE(ms.status,'unknown') http_status,ms.last_checked_at last_http_checked_at,ms.last_response_ms,ms.last_http_code,ms.uptime_percent,COALESCE(rh.profile,'http_only') repository_health_profile,COALESCE(rh.status,'not_configured') repository_health_status,rh.last_checked_at repository_health_checked_at,rh.metadata_date repository_metadata_date,rh.age_seconds repository_age_seconds,rh.message repository_health_message FROM mirrors m LEFT JOIN mirror_status ms ON ms.mirror_id=m.id LEFT JOIN mirror_repository_health rh ON rh.mirror_id=m.id WHERE m.slug=? AND m.status='active' LIMIT 1");
         $s->execute([$slug]);$row=$s->fetch();if(!$row){mhApiError(404,'mirror_not_found','میرور فعال پیدا نشد.');return;}$id=(int)$row['id'];mhApiOk(mhApiMirror($row,getMirrorCategoryTagsMap($pdo,[$id]),getMirrorProtocolsMap($pdo,[$id])),[],200,30);return;
     case 'categories':$r=mhApiCategories($pdo,$_GET);mhApiOk($r['items'],$r['meta'],200,60);return;
+    case 'providers':$providerQuery=$_GET;$providerQuery['type']='provider';$r=mhApiCategories($pdo,$providerQuery);mhApiOk($r['items'],$r['meta'],200,60);return;
+    case 'provider':
+        $slug=mhApiText($_GET['slug']??'',120);if($slug===''){mhApiError(400,'missing_slug','نامک ارائه‌دهنده الزامی است.');return;}
+        $s=$pdo->prepare("SELECT c.id,c.name,c.slug,c.description,c.base_url,c.parent_id,p.name parent_name,p.slug parent_slug,(SELECT COUNT(DISTINCT mc.mirror_id) FROM mirror_categories mc JOIN mirrors m ON m.id=mc.mirror_id WHERE mc.category_id=c.id AND m.status='active') active_mirrors FROM categories c LEFT JOIN categories p ON p.id=c.parent_id WHERE c.slug=? AND c.type='provider' LIMIT 1");
+        $s->execute([$slug]);$provider=$s->fetch(PDO::FETCH_ASSOC);if(!$provider){mhApiError(404,'provider_not_found','ارائه‌دهنده پیدا نشد.');return;}
+        $provider['id']=(int)$provider['id'];$provider['active_mirrors']=(int)$provider['active_mirrors'];$provider['parent_id']=$provider['parent_id']!==null?(int)$provider['parent_id']:null;
+        mhApiOk($provider,[],200,60);return;
     case 'stats':$mon=monitorStatusSummary($pdo);$s=$pdo->query("SELECT (SELECT COUNT(*) FROM mirrors WHERE status='active') active_mirrors,(SELECT COUNT(*) FROM categories) categories")->fetch();
         mhApiOk(['active_mirrors'=>(int)$s['active_mirrors'],'categories'=>(int)$s['categories'],'monitored_mirrors'=>(int)($mon['mirrors']??0),'online'=>(int)($mon['up']??0),'slow'=>(int)($mon['slow']??0),'offline'=>(int)($mon['down']??0),'unknown'=>(int)($mon['unknown']??0),'average_response_ms'=>isset($mon['avg_response_ms'])?(int)$mon['avg_response_ms']:null,'uptime_percent_30d'=>isset($mon['uptime_percent'])?(float)$mon['uptime_percent']:null,'last_monitor_cycle_at'=>$mon['last_run_at']??null,'open_incidents'=>(int)($mon['open_incidents']??0)],[],200,60);return;
-    case 'status':$mon=monitorStatusSummary($pdo);$r=mhApiListMirrors($pdo,$_GET,true);
-        mhApiOk(['summary'=>['monitored_mirrors'=>(int)($mon['mirrors']??0),'online'=>(int)($mon['up']??0),'slow'=>(int)($mon['slow']??0),'offline'=>(int)($mon['down']??0),'unknown'=>(int)($mon['unknown']??0),'uptime_percent_30d'=>isset($mon['uptime_percent'])?(float)$mon['uptime_percent']:null,'last_monitor_cycle_at'=>$mon['last_run_at']??null],'mirrors'=>$r['items']],$r['meta'],200,30);return;
+    case 'status':
+        $mon=monitorStatusSummary($pdo);$r=mhApiListMirrors($pdo,$_GET,true);
+        $statusSummary=['monitored_mirrors'=>(int)($mon['mirrors']??0),'online'=>(int)($mon['up']??0),'slow'=>(int)($mon['slow']??0),'offline'=>(int)($mon['down']??0),'unknown'=>(int)($mon['unknown']??0),'uptime_percent_30d'=>isset($mon['uptime_percent'])?(float)$mon['uptime_percent']:null,'last_monitor_cycle_at'=>$mon['last_run_at']??null];
+        if (!empty($_GET['provider_id'])) {
+            $providerId=filter_var($_GET['provider_id'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+            if($providerId===false)throw new InvalidArgumentException('Invalid provider_id.');
+            $providerCheck=$pdo->prepare("SELECT base_url FROM categories WHERE id=? AND type='provider' LIMIT 1");
+            $providerCheck->execute([(int)$providerId]);$providerBaseUrl=$providerCheck->fetchColumn();
+            if(!is_string($providerBaseUrl)||trim($providerBaseUrl)===''||!categoryBaseUrlIsValid($providerBaseUrl))throw new InvalidArgumentException('Invalid provider_id.');
+            $aggregateQuery=$pdo->prepare("SELECT COUNT(DISTINCT m.id) mirrors,
+                SUM(CASE WHEN COALESCE(ms.status,'unknown') IN ('up','online') THEN 1 ELSE 0 END) online,
+                SUM(CASE WHEN COALESCE(ms.status,'unknown')='slow' THEN 1 ELSE 0 END) slow,
+                SUM(CASE WHEN COALESCE(ms.status,'unknown')='down' THEN 1 ELSE 0 END) offline,
+                SUM(CASE WHEN COALESCE(ms.status,'unknown') NOT IN ('up','online','slow','down') THEN 1 ELSE 0 END) unknown,
+                AVG(ms.last_response_ms) average_response_ms,AVG(ms.uptime_percent) uptime_percent
+                FROM mirrors m INNER JOIN mirror_categories mc ON mc.mirror_id=m.id AND mc.category_id=?
+                INNER JOIN categories c ON c.id=mc.category_id AND c.type='provider'
+                LEFT JOIN mirror_status ms ON ms.mirror_id=m.id WHERE m.status='active'");
+            $aggregateQuery->execute([(int)$providerId]);$aggregate=$aggregateQuery->fetch(PDO::FETCH_ASSOC) ?: [];
+            $statusSummary=['monitored_mirrors'=>(int)($aggregate['mirrors']??0),'online'=>(int)($aggregate['online']??0),'slow'=>(int)($aggregate['slow']??0),'offline'=>(int)($aggregate['offline']??0),'unknown'=>(int)($aggregate['unknown']??0),'average_response_ms'=>isset($aggregate['average_response_ms'])?(int)round((float)$aggregate['average_response_ms']):null,'uptime_percent_30d'=>isset($aggregate['uptime_percent'])?(float)$aggregate['uptime_percent']:null,'last_monitor_cycle_at'=>$mon['last_run_at']??null];
+        }
+        mhApiOk(['summary'=>$statusSummary,'mirrors'=>$r['items']],$r['meta'],200,30);return;
     case 'history':$slug=mhApiText($_GET['slug']??'',120);if($slug===''){mhApiError(400,'missing_slug','نامک میرور الزامی است.');return;}$s=$pdo->prepare("SELECT id FROM mirrors WHERE slug=? AND status='active' LIMIT 1");$s->execute([$slug]);$id=(int)$s->fetchColumn();if(!$id){mhApiError(404,'mirror_not_found','میرور فعال پیدا نشد.');return;}
-        $pg=mhApiPage($_GET);$limit=min(50,$pg['per_page']);$s=$pdo->prepare("SELECT checked_at,status,response_ms,http_code,method FROM mirror_checks WHERE mirror_id=? ORDER BY checked_at DESC LIMIT ".(int)$limit);$s->execute([$id]);$checks=array_map(static fn($x)=>['checked_at'=>$x['checked_at'],'status'=>$x['status'],'response_ms'=>$x['response_ms']!==null?(int)$x['response_ms']:null,'http_code'=>$x['http_code']!==null?(int)$x['http_code']:null,'method'=>$x['method']],$s->fetchAll());
-        mhApiOk(['slug'=>$slug,'recent_checks'=>$checks,'uptime_daily_30d'=>array_values(monitorUptimeSeries($pdo,$id,30)),'latency_recent'=>monitorLatencySeries($pdo,$id,50)],['per_page'=>$limit],200,30);return;
+        $pg=mhApiPage($_GET);$limit=min(50,$pg['per_page']);$offset=($pg['page']-1)*$limit;
+        $count=$pdo->prepare("SELECT COUNT(*) FROM mirror_checks WHERE mirror_id=?");$count->execute([$id]);$total=(int)$count->fetchColumn();
+        $s=$pdo->prepare("SELECT checked_at,status,response_ms,http_code,method FROM mirror_checks WHERE mirror_id=? ORDER BY checked_at DESC,id DESC LIMIT ".(int)$limit." OFFSET ".(int)$offset);$s->execute([$id]);$checks=array_map(static fn($x)=>['checked_at'=>$x['checked_at'],'status'=>$x['status'],'response_ms'=>$x['response_ms']!==null?(int)$x['response_ms']:null,'http_code'=>$x['http_code']!==null?(int)$x['http_code']:null,'method'=>$x['method']],$s->fetchAll());
+        mhApiOk(['slug'=>$slug,'recent_checks'=>$checks,'uptime_daily_30d'=>array_values(monitorUptimeSeries($pdo,$id,30)),'latency_recent'=>monitorLatencySeries($pdo,$id,50)],['page'=>$pg['page'],'per_page'=>$limit,'total'=>$total,'pages'=>$total?(int)ceil($total/$limit):0],200,30);return;
     default:mhApiError(404,'endpoint_not_found','مسیر API پیدا نشد.');return;
     }}catch(InvalidArgumentException $e){mhApiError(400,'invalid_parameter','پارامتر درخواست معتبر نیست.');}
     catch(Throwable $e){error_log('MirrorHub API v1: request failed for resource '.preg_replace('/[^a-z0-9_-]/i','',$resource));mhApiError(500,'internal_error','خطای داخلی رخ داد؛ جزئیات فنی منتشر نمی‌شود.');}

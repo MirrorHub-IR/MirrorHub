@@ -27,12 +27,13 @@ The application is designed to run on a conventional PHP web host. It does not c
 ## Features
 
 - **Mirror discovery:** searchable catalogue, category pages, provider pages, mirror detail pages, pagination, and filters for category, protocol, HTTP status, and repository-metadata health.
-- **Provider organization:** software and provider categories are distinct. Provider Base URLs can scope provider pages, administration filters, and status views to the matching URL subtree.
+- **Provider organization:** software and provider categories are distinct. A valid provider Base URL enables provider filters. Filtered mirrors are selected by their explicit category assignment; individual mirror URLs are not compared with the provider Base URL.
 - **HTTP monitoring:** scheduled HTTP/HTTPS checks for active provider mirrors, retry handling, configurable timeouts and thresholds, response-time history, daily uptime, incidents, and a public status page.
 - **Repository metadata health:** optional profiles for Debian/Ubuntu, Alpine, Arch Linux, RPM metadata, and a custom relative metadata path.
 - **Repository setup helpers:** copyable APT, APK, Pacman, and generic RPM configuration templates on mirror detail pages.
 - **Community contributions:** visitors can submit mirror suggestions. Submissions are validated, rate-limited, and held for administrator moderation; they never activate a mirror automatically.
-- **Public API v1:** paginated mirror discovery, details, categories, statistics, provider status, check history, and moderated contribution intake.
+- **Public API v1:** paginated mirror discovery, details, categories, provider records, statistics, provider-scoped status, check history, and moderated contribution intake.
+- **MCP server:** a read-only Model Context Protocol endpoint over Streamable HTTP for mirror, provider, status, category, and published-documentation tools; no Composer or Node.js dependency.
 - **OpenAPI:** machine-readable OpenAPI 3.1 documentation and shell examples for API consumers.
 - **Markdown CMS:** administrator-managed guides with drafts, publishing, SEO fields, category association, and a live mirror-health block.
 - **Administration:** browser-based setup, administrator login, category/provider management, mirror management, request moderation, user administration, monitoring settings, and database backup/restore.
@@ -57,6 +58,7 @@ The exact base URL depends on the deployment's SITE_URL setting.
 | Donate / contact | /donate.php |
 | API v1 | /api/v1/ |
 | API OpenAPI document | /api/v1/openapi.json |
+| MCP endpoint | /mcp/ |
 | First-run setup | /setup.php |
 
 Clean routes depend on Apache mod_rewrite and the repository's .htaccess. Nginx and other web servers need equivalent rewrite and access-control rules configured by the operator.
@@ -67,7 +69,7 @@ Clean routes depend on Apache mod_rewrite and the repository's .htaccess. Nginx 
 | --- | --- |
 | Runtime | PHP 8.2 or newer; PHP 8.2 is the current CI baseline |
 | Database | MySQL or MariaDB |
-| Required PHP extensions | pdo_mysql, mbstring, fileinfo, curl |
+| Required PHP extensions | pdo_mysql, mbstring, curl |
 | Web server | Apache with mod_rewrite and .htaccess support |
 | Transport | HTTPS strongly recommended for public deployments |
 | ZIP backup | ZipArchive (optional; JSON backup does not depend on it) |
@@ -78,7 +80,7 @@ For production, use a dedicated database and least-privilege database user. The 
 
 ## Installation
 
-The full English setup guide is [docs/installation.md](docs/installation.md). The Persian guide is [docs/installation.fa.md](docs/installation.fa.md).
+The full English setup guide is [docs/installation.md](docs/installation.md). The Persian guide is [docs/installation.fa.md](docs/installation.fa.md). See [docs/mcp-server.md](docs/mcp-server.md) for MCP client setup.
 
 1. Upload or clone the repository into the intended web root.
 2. Create a MySQL/MariaDB database and a dedicated user, or use credentials that have the database privileges required by setup.

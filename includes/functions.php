@@ -439,7 +439,12 @@ function uploadCategoryIcon($file, $oldIcon = null) {
     }
 
     $extension = strtolower(pathinfo((string)($file['name'] ?? ''), PATHINFO_EXTENSION));
-    $allowedMimeByExtension = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp'];
+    $allowedImages = [
+        'png' => ['mime' => 'image/png', 'type' => IMAGETYPE_PNG],
+        'jpg' => ['mime' => 'image/jpeg', 'type' => IMAGETYPE_JPEG],
+        'jpeg' => ['mime' => 'image/jpeg', 'type' => IMAGETYPE_JPEG],
+        'webp' => ['mime' => 'image/webp', 'type' => IMAGETYPE_WEBP],
+    ];
     if (!in_array($extension, ['png', 'jpg', 'jpeg', 'webp', 'svg'], true)) {
         return ['success' => false, 'error' => 'فقط فایل‌های SVG، PNG، JPG و WebP مجاز هستند.'];
     }
@@ -461,14 +466,22 @@ function uploadCategoryIcon($file, $oldIcon = null) {
             return ['success' => false, 'error' => 'ذخیرهٔ فایل SVG ناموفق بود.'];
         }
     } else {
-        $finfo = finfo_open(FILEINFO_MIME_TYPE);
-        if ($finfo === false) return ['success' => false, 'error' => 'امکان بررسی نوع فایل وجود ندارد.'];
-        $mimeType = finfo_file($finfo, $file['tmp_name']);
-        finfo_close($finfo);
+        // getimagesize() belongs to core PHP and validates image signatures
+        // without requiring the optional fileinfo extension.
         $imageInfo = @getimagesize($file['tmp_name']);
-        $expectedMime = $allowedMimeByExtension[$extension] ?? '';
-        if ($mimeType !== $expectedMime || $imageInfo === false || ($imageInfo['mime'] ?? '') !== $expectedMime) {
-            return ['success' => false, 'error' => 'محتوای فایل با فرمت اعلام‌شده مطابقت ندارد.'];
+        $expectedImage = $allowedImages[$extension] ?? null;
+        if (
+            $imageInfo === false
+            || $expectedImage === null
+            || ($imageInfo['mime'] ?? '') !== $expectedImage['mime']
+            || (int)($imageInfo[2] ?? 0) !== $expectedImage['type']
+            || (int)($imageInfo[0] ?? 0) < 1
+            || (int)($imageInfo[1] ?? 0) < 1
+            || (int)$imageInfo[0] > 2048
+            || (int)$imageInfo[1] > 2048
+            || (int)$imageInfo[0] * (int)$imageInfo[1] > 4194304
+        ) {
+            return ['success' => false, 'error' => 'محتوای فایل باید تصویر معتبر PNG، JPG یا WebP با ابعاد حداکثر ۲۰۴۸ پیکسل باشد.'];
         }
         if (!move_uploaded_file($file['tmp_name'], $filepath)) {
             return ['success' => false, 'error' => 'خطا در ذخیره فایل.'];

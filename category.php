@@ -46,15 +46,8 @@ if (($category['type'] ?? '') === 'provider') {
     if ($configuredBaseUrl !== '' && categoryBaseUrlIsValid($configuredBaseUrl)) {
         $providerBaseUrl = $configuredBaseUrl;
     }
-    // Provider pages only list HTTP(S) mirrors. When a valid Base URL is set,
-    // the mirror must share its scheme, host, port and path boundary.
-    $mirrors = array_values(array_filter($mirrors, static function ($mirror) use ($providerBaseUrl): bool {
-        $url = trim((string)($mirror['url'] ?? ''));
-        $parts = parse_url($url);
-        $scheme = strtolower((string)($parts['scheme'] ?? ''));
-        if (!filter_var($url, FILTER_VALIDATE_URL) || !in_array($scheme, ['http', 'https'], true)) return false;
-        return $providerBaseUrl === '' || providerUrlMatchesBaseUrl($url, $providerBaseUrl);
-    }));
+    // Base URL identifies the provider; mirror membership is determined only
+    // by the explicit category relationship, never by each mirror URL.
 }
 $mirrorIds = array_column($mirrors, 'id');
 $mirrorCategoryMap = getMirrorCategoryTagsMap($pdo, $mirrorIds);
@@ -106,14 +99,14 @@ renderHeader($category['name']);
         <p class="category-base-url"><strong>نشانی پایهٔ این دسته:</strong> <a href="<?= htmlspecialchars($category['base_url'], ENT_QUOTES, 'UTF-8') ?>" class="ltr-text" target="_blank" rel="noopener noreferrer"><?= htmlspecialchars($category['base_url'], ENT_QUOTES, 'UTF-8') ?></a></p>
     <?php endif; ?>
     <?php if (($category['type'] ?? '') === 'provider'): ?>
-        <p class="category-provider-filter-note">در فهرست این ارائه‌دهنده فقط نشانی‌های HTTP و HTTPS نمایش داده می‌شوند<?php if ($providerBaseUrl !== ''): ?> که با دامنه و مسیر Base URL بالا مطابقت دارند<?php else: ?>؛ برای محدودسازی دقیق‌تر، Base URL معتبر را در پنل مدیریت تنظیم کنید<?php endif; ?>.</p>
+        <p class="category-provider-filter-note">فیلتر ارائه‌دهنده بر اساس Base URL خود ارائه‌دهنده و اتصال میرورها به این دسته انجام می‌شود؛ URL هر میرور جداگانه با Base URL تطبیق داده نمی‌شود.</p>
     <?php endif; ?>
 </section>
 
 <?php if (!empty($relatedGuides)): ?>
 <section class="section">
     <div class="section-header">
-        <h2 class="section-title">راهنماهای مرتبط با <?= htmlspecialchars($category['name']) ?></h2>
+        <h2 class="section-title"><?= ($category['type'] ?? '') === 'software' ? 'مستندات نرم‌افزار ' : 'راهنماهای مرتبط با ' ?><?= htmlspecialchars($category['name']) ?></h2>
         <span class="badge badge-primary"><?= count($relatedGuides) ?> راهنما</span>
     </div>
     <div class="cms-article-grid">

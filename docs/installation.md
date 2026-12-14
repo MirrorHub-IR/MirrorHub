@@ -6,7 +6,7 @@ MirrorHub includes a browser-based installer. On a fresh deployment, opening the
 
 - PHP 8.2 or newer. PHP 8.2 is the current CI baseline.
 - MySQL or MariaDB and the PHP pdo_mysql extension.
-- PHP extensions used by the application: mbstring, fileinfo, and curl.
+- PHP extensions used by the application: mbstring and curl.
 - Apache with mod_rewrite and .htaccess support for clean routes.
 - HTTPS for public deployments.
 - Restricted filesystem permission to create config.local.php in the application root.
