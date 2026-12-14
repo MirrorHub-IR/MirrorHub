@@ -154,9 +154,8 @@ if ($selectedProvider) {
     foreach ($providerMirrorQuery->fetchAll(PDO::FETCH_COLUMN) as $providerMirrorId) {
         $providerMirrorIds[(int)$providerMirrorId] = true;
     }
-    $rows = array_values(array_filter($rows, static function ($row) use ($providerMirrorIds, $selectedProvider): bool {
-        return isset($providerMirrorIds[(int)$row['id']])
-            && providerUrlMatchesBaseUrl((string)$row['url'], (string)$selectedProvider['base_url']);
+    $rows = array_values(array_filter($rows, static function ($row) use ($providerMirrorIds): bool {
+        return isset($providerMirrorIds[(int)$row['id']]);
     }));
 
     $summary['mirrors'] = count($rows);
@@ -293,7 +292,7 @@ renderHeader('پایش سرورها', true);
     <form method="get" action="<?= SITE_URL ?>/admin/monitor.php" class="mon-filter-bar">
         <div>
             <strong>پالایش ارائه‌دهنده و پروتکل URL</strong>
-            <small>فقط دسته‌های ارائه‌دهنده با Base URL معتبر HTTP/HTTPS قابل انتخاب‌اند؛ تطبیق مسیر پایه نیز بررسی می‌شود.</small>
+            <small>فقط دسته‌های ارائه‌دهنده با Base URL معتبر HTTP/HTTPS قابل انتخاب‌اند؛ همهٔ میرورهای متصل به دسته نمایش داده می‌شوند و URL تک‌میرورها پالایش نمی‌شود.</small>
         </div>
         <div class="mon-filter-field">
             <label for="monitor-provider-filter">ارائه‌دهنده</label>
@@ -317,7 +316,7 @@ renderHeader('پایش سرورها', true);
     </form>
 
     <?php if (empty($rows)): ?>
-        <p class="empty-state"><?php if ($selectedProvider): ?>برای ارائه‌دهندهٔ انتخاب‌شده، میرور فعال HTTP/HTTPS منطبق با Base URL پیدا نشد.<?php elseif ($schemeFilter !== 'all'): ?>میروری با این پروتکل در فهرست پایش پیدا نشد.<?php else: ?>میرور HTTP یا HTTPS واجد شرایطی برای پایش وجود ندارد.<?php endif; ?></p>
+        <p class="empty-state"><?php if ($selectedProvider): ?>برای ارائه‌دهندهٔ انتخاب‌شده میرور فعالی ثبت نشده است.<?php elseif ($schemeFilter !== 'all'): ?>میروری با این پروتکل در فهرست پایش پیدا نشد.<?php else: ?>میرور HTTP یا HTTPS واجد شرایطی برای پایش وجود ندارد.<?php endif; ?></p>
     <?php else: ?>
         <div class="mon-card-grid">
             <?php foreach ($rows as $row): ?>

@@ -220,9 +220,6 @@ if ($posted && $action === 'install') {
     if (!extension_loaded('mbstring')) {
         $errors[] = 'افزونه mbstring فعال نیست؛ پیش از نصب آن را در PHP فعال کنید.';
     }
-    if (!extension_loaded('fileinfo')) {
-        $errors[] = 'افزونه fileinfo فعال نیست؛ پیش از نصب آن را در PHP فعال کنید.';
-    }
     if (!extension_loaded('curl')) {
         $errors[] = 'افزونه curl فعال نیست؛ پیش از نصب آن را در PHP فعال کنید.';
     }

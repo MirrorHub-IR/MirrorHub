@@ -4,6 +4,7 @@ require_once 'includes/functions.php';
 require_once 'includes/monitoring.php';
 
 if ((string)($_GET['api_version'] ?? '') === '1') {
+    ensureCategoryBaseUrlSchema($pdo);
     require_once 'includes/api-v1.php';
     mirrorhubApiV1($pdo);
     exit;

@@ -34,22 +34,10 @@ if ($categoryId > 0) {
     $params[] = $categoryId;
 }
 if ($providerFilter) {
-    $baseParts = parse_url((string)$providerFilter['base_url']);
-    $baseScheme = strtolower((string)($baseParts['scheme'] ?? ''));
-    $baseHost = strtolower((string)($baseParts['host'] ?? ''));
-    $basePort = isset($baseParts['port']) ? ':' . (int)$baseParts['port'] : '';
-    $basePath = rtrim((string)($baseParts['path'] ?? ''), '/');
-    $basePrefix = $baseScheme . '://' . $baseHost . $basePort . $basePath;
-    $escapedPrefix = strtr($basePrefix, ['!' => '!!', '%' => '!%', '_' => '!_']);
-    $where[] = "EXISTS (SELECT 1 FROM mirror_categories pmc WHERE pmc.mirror_id = m.id AND pmc.category_id = ?)
-        AND LOWER(SUBSTRING_INDEX(m.url, '://', 1)) = ?
-        AND LOWER(SUBSTRING_INDEX(SUBSTRING_INDEX(m.url, '://', -1), '/', 1)) = ?
-        AND (m.url = ? OR m.url LIKE ? ESCAPE '!')";
+    // Base URL is metadata for the provider category. Include every active
+    // mirror explicitly assigned to it, regardless of the mirror's own URL.
+    $where[] = "EXISTS (SELECT 1 FROM mirror_categories pmc WHERE pmc.mirror_id = m.id AND pmc.category_id = ?)";
     $params[] = (int)$providerFilter['id'];
-    $params[] = $baseScheme;
-    $params[] = $baseHost . $basePort;
-    $params[] = $basePrefix;
-    $params[] = $escapedPrefix . '/%';
 }
 if ($status !== '') {
     $where[] = "COALESCE((SELECT fs.status FROM mirror_status fs WHERE fs.mirror_id = m.id), 'unknown') = ?";
@@ -124,7 +112,7 @@ renderHeader('همه میرورها');
     <form class="directory-filter card" method="get" action="<?= SITE_URL ?>/mirrors/" aria-label="فیلتر میرورها">
         <div class="directory-filter-search"><label for="mirror-query">جست‌وجوی میرور</label><input id="mirror-query" type="search" name="q" value="<?= htmlspecialchars($query, ENT_QUOTES, 'UTF-8') ?>" placeholder="نام، توضیح یا نشانی میرور..." autocomplete="off"></div>
         <div><label for="mirror-category">دسته‌بندی</label><select id="mirror-category" name="category_id"><option value="0">همهٔ دسته‌ها</option><?php foreach ($categories as $category): ?><option value="<?= (int)$category['id'] ?>" <?= $categoryId === (int)$category['id'] ? 'selected' : '' ?>><?= htmlspecialchars(($category['type'] === 'provider' ? 'ارائه‌دهنده · ' : 'نرم‌افزار · ') . $category['name'], ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?></select></div>
-        <div><label for="mirror-provider">ارائه‌دهنده (بر اساس Base URL)</label><select id="mirror-provider" name="provider_id"><option value="0">همهٔ ارائه‌دهندگان</option><?php foreach ($providerCategories as $provider): ?><option value="<?= (int)$provider['id'] ?>" <?= $providerFilterId === (int)$provider['id'] ? 'selected' : '' ?>><?= htmlspecialchars($provider['name'], ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?></select></div>
+        <div><label for="mirror-provider">ارائه‌دهنده (با Base URL معتبر)</label><select id="mirror-provider" name="provider_id"><option value="0">همهٔ ارائه‌دهندگان</option><?php foreach ($providerCategories as $provider): ?><option value="<?= (int)$provider['id'] ?>" <?= $providerFilterId === (int)$provider['id'] ? 'selected' : '' ?>><?= htmlspecialchars($provider['name'], ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?></select></div>
         <div><label for="mirror-status">وضعیت پایش</label><select id="mirror-status" name="status"><option value="">همه وضعیت‌ها</option><option value="up" <?= $status === 'up' ? 'selected' : '' ?>>آنلاین</option><option value="slow" <?= $status === 'slow' ? 'selected' : '' ?>>کند</option><option value="down" <?= $status === 'down' ? 'selected' : '' ?>>قطع</option><option value="unknown" <?= $status === 'unknown' ? 'selected' : '' ?>>بررسی‌نشده</option></select></div>
         <div><label for="mirror-protocol">پروتکل</label><select id="mirror-protocol" name="protocol"><option value="">همهٔ پروتکل‌ها</option><?php foreach ($protocolOptions as $key => $label): ?><option value="<?= htmlspecialchars($key) ?>" <?= $protocol === $key ? 'selected' : '' ?>><?= htmlspecialchars($label) ?></option><?php endforeach; ?></select></div>
         <div class="directory-filter-actions"><button class="btn btn-primary" type="submit"><?= icon('search', 15) ?> اعمال فیلتر</button><a class="btn btn-outline" href="<?= SITE_URL ?>/mirrors/">پاک‌کردن</a></div>

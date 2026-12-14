@@ -42,13 +42,12 @@ if ($selectedProvider) {
     foreach ($providerMirrorQuery->fetchAll(PDO::FETCH_COLUMN) as $providerMirrorId) {
         $providerMirrorIds[(int)$providerMirrorId] = true;
     }
-    $rows = array_values(array_filter($rows, static function ($row) use ($providerMirrorIds, $selectedProvider): bool {
-        return isset($providerMirrorIds[(int)$row['id']])
-            && providerUrlMatchesBaseUrl((string)$row['url'], (string)$selectedProvider['base_url']);
+    $rows = array_values(array_filter($rows, static function ($row) use ($providerMirrorIds): bool {
+        return isset($providerMirrorIds[(int)$row['id']]);
     }));
 
-    // When a provider is selected, make the summary cards match the same
-    // Base URL-scoped mirror set instead of showing the whole system totals.
+    // Scope metrics to mirrors assigned to this provider. Its Base URL enables
+    // the provider filter but is not compared with individual mirror URLs.
     $summary['mirrors'] = count($rows);
     $summary['up'] = 0;
     $summary['slow'] = 0;
@@ -194,7 +193,7 @@ renderHeader('وضعیت سرورها');
         <form method="get" action="<?= SITE_URL ?>/status.php" class="mon-status-filter">
             <div class="mon-status-filter-copy">
                 <strong>پالایش بر اساس ارائه‌دهنده</strong>
-                <small>فقط دسته‌های «ارائه‌دهنده» با Base URL معتبر HTTP/HTTPS در این فهرست هستند. میرورها باید به همان دسته متصل باشند و URL آن‌ها با scheme، میزبان، پورت و مسیر پایه مطابقت داشته باشد.</small>
+                <small>فقط دسته‌های «ارائه‌دهنده» با Base URL معتبر HTTP/HTTPS قابل انتخاب هستند. همهٔ میرورهای متصل به آن دسته نمایش داده می‌شوند و URL تک‌میرورها با Base URL مقایسه نمی‌شود.</small>
             </div>
             <div class="mon-status-filter-field">
                 <label for="status-provider-filter">ارائه‌دهنده</label>
@@ -213,7 +212,7 @@ renderHeader('وضعیت سرورها');
         <?php if (!$providerOptions): ?>
             <p class="mon-status-filter-help">هنوز دستهٔ ارائه‌دهنده‌ای با Base URL معتبر ثبت نشده است؛ برای فعال‌شدن پالایش، در پنل مدیریت ← دسته‌بندی‌ها، برای یک دستهٔ ارائه‌دهنده نشانی پایهٔ HTTP یا HTTPS ثبت کنید.</p>
         <?php elseif ($selectedProvider): ?>
-            <p class="mon-status-filter-help">فیلتر فعال: <strong><?= htmlspecialchars($selectedProvider['name'], ENT_QUOTES, 'UTF-8') ?></strong> — <?= monitorFa($providerFilteredTotal) ?> میرور منطبق با Base URL</p>
+            <p class="mon-status-filter-help">فیلتر فعال: <strong><?= htmlspecialchars($selectedProvider['name'], ENT_QUOTES, 'UTF-8') ?></strong> — <?= monitorFa($providerFilteredTotal) ?> میرور متصل به ارائه‌دهنده</p>
         <?php else: ?>
             <p class="mon-status-filter-help">فهرست وضعیت شامل <?= monitorFa($providerFilteredTotal) ?> میرور HTTP/HTTPS متصل به دسته‌های ارائه‌دهنده است؛ در هر صفحه حداکثر <?= monitorFa($mirrorLimit) ?> مورد نمایش داده می‌شود.</p>
         <?php endif; ?>
@@ -224,7 +223,7 @@ renderHeader('وضعیت سرورها');
         <span class="badge badge-default"><?= monitorFa(min($providerFilteredTotal, $mirrorLimit)) ?> از <?= monitorFa($providerFilteredTotal) ?> مورد</span>
     </div>
     <?php if (empty($rows)): ?>
-        <p class="empty-state"><?= $selectedProvider ? 'برای این ارائه‌دهنده، میرور فعال HTTP/HTTPS منطبق با Base URL پیدا نشد.' : 'هنوز میروری برای پایش ثبت نشده است.' ?></p>
+        <p class="empty-state"><?= $selectedProvider ? 'برای این ارائه‌دهنده میرور فعالی ثبت نشده است.' : 'هنوز میروری برای پایش ثبت نشده است.' ?></p>
     <?php else: ?>
         <div class="table-container mon-table-wrap">
             <table class="data-table mon-table">
